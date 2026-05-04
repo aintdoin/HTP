@@ -1,11 +1,19 @@
-import requests
 from utils.func import extract_before_parenthesis
 import os
-from requests.exceptions import SSLError
 import time
 import sys
 import pandas as pd
 import numpy as np
+from paths import data_path
+
+try:
+    import requests
+    from requests.exceptions import SSLError
+except Exception:
+    requests = None
+
+    class SSLError(Exception):
+        pass
 
 # This tool refers to the "DistanceMatrix" in the paper. Considering this data obtained from Google API, we consistently use this name in the code. 
 # Please be assured that this will not influence the experiment results shown in the paper. 
@@ -13,8 +21,9 @@ import numpy as np
 class GoogleDistanceMatrix:
     def __init__(self, subscription_key: str="") -> None:
         self.gplaces_api_key: str = subscription_key
-        self.data =  pd.read_csv('../database/googleDistanceMatrix/distance.csv')
-        print("GoogleDistanceMatrix loaded.")
+        self.data =  pd.read_csv(data_path("googleDistanceMatrix", "distance.csv"))
+        if os.environ.get("TRAVELPLANNER_VERBOSE_TOOLS") == "1":
+            print("GoogleDistanceMatrix loaded.")
 
     def run(self, origin, destination, mode='driving'):
         origin = extract_before_parenthesis(origin)
@@ -60,6 +69,8 @@ class GoogleDistanceMatrix:
 
     def run_online(self, origin, destination, mode="driving"):
         # mode in ['driving','taxi','walking', 'distance','transit']
+        if requests is None:
+            raise RuntimeError("requests is required for online Google Distance Matrix calls.")
         endpoint = "https://maps.googleapis.com/maps/api/distancematrix/json"
 
         params = {
@@ -95,6 +106,8 @@ class GoogleDistanceMatrix:
     
     def run_for_annotation(self, origin, destination, mode="driving"):
         # mode in ['driving','taxi','walking', 'distance','transit']
+        if requests is None:
+            raise RuntimeError("requests is required for online Google Distance Matrix annotation calls.")
         endpoint = "https://maps.googleapis.com/maps/api/distancematrix/json"
 
         params = {

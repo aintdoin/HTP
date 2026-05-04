@@ -1,4 +1,4 @@
-*/pr-*.pddl
+**/*.pddl
 */sas_plan
 */*.stats
 */*.tmp

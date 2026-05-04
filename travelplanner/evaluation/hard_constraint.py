@@ -4,17 +4,19 @@ from tools.accommodations.apis import Accommodations
 from tools.restaurants.apis import Restaurants
 from tools.googleDistanceMatrix.apis import GoogleDistanceMatrix
 from tools.attractions.apis import Attractions
+from paths import data_path
 import math
 import json
 import re
 import numpy as np
 import os
 import sys
-from tqdm import tqdm
+try:
+    from tqdm import tqdm
+except Exception:
+    def tqdm(iterable, **_: object):
+        return iterable
 import argparse
-
-sys.path.append(os.path.abspath(os.path.join(os.getcwd(), "..")))
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 
 flight = Flights()
@@ -147,7 +149,6 @@ def get_total_cost(question, tested_data):
                 if res['price'].values[0] * math.ceil(question['people_number'] * 1.0 / res['maximum occupancy'].values[0])>max_cost:
                     max_cost = res['price'].values[0] * math.ceil(question['people_number'] * 1.0 / res['maximum occupancy'].values[0])
                     max_cost_name = f"accommodation({unit['accommodation']})"
-    print(total_cost)
     return total_cost,max_cost_name
 
 
@@ -286,4 +287,3 @@ def boolean_evaluation(query_data, tested_data):
             print(key)
             return False
     return True
-

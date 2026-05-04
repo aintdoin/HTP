@@ -1,11 +1,19 @@
 import os, sys
-sys.path.append(os.path.abspath(os.path.join(os.getcwd(), "..")))
-sys.path.append(os.path.abspath('/home/rqgui/TravelPlanner/evaluation'))
-from commonsense_constraint import evaluation as commonsense_eval
-from hard_constraint import evaluation as hard_eval
+from pathlib import Path
+
+TRAVELPLANNER_ROOT = Path(__file__).resolve().parents[1]
+if str(TRAVELPLANNER_ROOT) not in sys.path:
+    sys.path.insert(0, str(TRAVELPLANNER_ROOT))
+
+from evaluation.commonsense_constraint import evaluation as commonsense_eval
+from evaluation.hard_constraint import evaluation as hard_eval
 import json
-from tqdm import tqdm
-from datasets import load_dataset
+import ast
+try:
+    from tqdm import tqdm
+except Exception:
+    def tqdm(iterable, **_: object):
+        return iterable
 import argparse
 import pickle
 
@@ -40,6 +48,28 @@ def statistics(commonsense_statistic):
                 
     return result
 
+
+def normalize_query_data(query_data):
+    if type(query_data) == str:
+        query_data = ast.literal_eval(query_data)
+    query_data = dict(query_data)
+    for key in ["days", "visiting_city_number", "people_number", "budget"]:
+        if key in query_data and not isinstance(query_data[key], int):
+            query_data[key] = int(query_data[key])
+    if isinstance(query_data.get("date"), str):
+        try:
+            query_data["date"] = ast.literal_eval(query_data["date"])
+        except Exception:
+            pass
+    if isinstance(query_data.get("local_constraint"), str):
+        query_data["local_constraint"] = ast.literal_eval(query_data["local_constraint"])
+    if "local_constraint" not in query_data or query_data["local_constraint"] is None:
+        query_data["local_constraint"] = {}
+    defaults = {"house rule": None, "cuisine": None, "room type": None, "transportation": None}
+    defaults.update(query_data["local_constraint"])
+    query_data["local_constraint"] = defaults
+    return query_data
+
 def paper_term_mapping(commonsense_constraint_record, hard_constraint_record):
     mapping_dict = {'is_valid_information_in_current_city':'Within Current City','is_valid_information_in_sandbox':'Within Sandbox','is_reasonalbe_visiting_city':'Reasonable City Route','is_valid_restaurants':'Diverse Restaurants','is_valid_transportation':'Non-conf. Transportation','is_valid_attractions':'Diverse Attractions','is_valid_accommodation':'Minimum Nights Stay','is_not_absent':'Complete Information','valid_cost':'Budget','valid_room_rule':'Room Rule','valid_cuisine':'Cuisine','valid_room_type':'Room Type','valid_transportation':'Transportation'}
     remap_commonsense_constraint_record = {level:{day:{} for day in [3,5,7]} for level in ['easy','medium','hard']} 
@@ -54,10 +84,15 @@ def paper_term_mapping(commonsense_constraint_record, hard_constraint_record):
 def eval_score(set_type: str, file_path: str):
 
     if set_type == 'train':
-        query_data_list  = load_dataset('osunlp/TravelPlanner','train',download_mode="force_redownload")['train']
+        data_file_path = TRAVELPLANNER_ROOT / 'train_data.pkl'
+        with open(data_file_path, 'rb') as file:
+            query_data_list = pickle.load(file)
     elif set_type == 'validation':
-        #query_data_list  = load_dataset('osunlp/TravelPlanner','validation',download_mode="force_redownload")['validation']
-        data_file_path = '/home/rqgui/TravelPlanner/validation_data.pkl'
+        data_file_path = TRAVELPLANNER_ROOT / 'validation_data.pkl'
+        with open(data_file_path, 'rb') as file:
+            query_data_list = pickle.load(file)
+    elif set_type == 'test':
+        data_file_path = TRAVELPLANNER_ROOT / 'test_data.pkl'
         with open(data_file_path, 'rb') as file:
             query_data_list = pickle.load(file)
     
@@ -67,15 +102,12 @@ def eval_score(set_type: str, file_path: str):
     tested_plans = load_line_json_data(file_path)
     delivery_cnt = 0
     plan_constraint_store = []
-    for idx in tqdm(range(0,len(query_data_list))):
-        query_data = query_data_list[idx]
+    eval_count = min(len(query_data_list), len(tested_plans))
+    for idx in tqdm(range(0, eval_count)):
+        query_data = normalize_query_data(query_data_list[idx])
         tested_plan = tested_plans[idx]
-        if type(query_data) == str:
-            query_data = eval(query_data)
         if type(tested_plan) == str:
             tested_plan = eval(tested_plan)
-        if type(query_data['local_constraint']) == str:
-            query_data['local_constraint'] = eval(query_data['local_constraint'])
 
         if tested_plan['plan']:
             delivery_cnt += 1
@@ -98,10 +130,9 @@ def eval_score(set_type: str, file_path: str):
     mapping_constraint_record = {key: {day: {'valid_room_rule':0, 'valid_cuisine':0, 'valid_room_type':0, 'valid_transportation':0} for day in [3,5,7]} for key in ['medium','hard']}
     count_record = {key:{day:0 for day in [3,5,7]} for key in ['easy','medium','hard']}
 
-    for unit in query_data_list:
+    for raw_unit in query_data_list[:eval_count]:
+        unit = normalize_query_data(raw_unit)
         count_record[unit['level']][unit['days']] += 1
-        if isinstance(unit['local_constraint'], str):
-            unit['local_constraint'] = eval(unit['local_constraint'])
         for key in constraint_record['medium'][3]:
             if unit['local_constraint'][key] != None:
                 constraint_record[unit['level']][unit['days']][key] += 1
@@ -153,13 +184,11 @@ def eval_score(set_type: str, file_path: str):
                             constraint_dis_record[constraint]['total'] += count_record[key][key2]
                             constraint_count[key][key2][key3] = count_record[key][key2]
                             commonsenseConstraint_statistic_processed[key][key2][key3]['total'] =  count_record[key][key2]
-    print(commonsenseConstraint_statistic)
-    print(hardConstraint_statistic)
     final_all_cnt = 0
     final_commonsense_cnt = 0
     final_hardConstraint_cnt = 0
     final_all_cnt_map = {level:0 for level in ['easy','medium','hard']}
-    for idx in (range(0,len(query_data_list))):
+    for idx in (range(0, eval_count)):
         if plan_constraint_store[idx]['commonsense_constraint']:
             final_commonsense_pass = True
             final_hardConstraint_pass = True
@@ -180,38 +209,31 @@ def eval_score(set_type: str, file_path: str):
                 final_hardConstraint_cnt += 1
             if final_commonsense_pass and final_hardConstraint_pass:
                 final_all_cnt += 1
-                final_all_cnt_map[query_data_list[idx]['level']] += 1
+                final_all_cnt_map[normalize_query_data(query_data_list[idx])['level']] += 1
 
     result = {}
 
     remap_commonsense_constraint_record, remap_hard_constraint_record = paper_term_mapping(commonsenseConstraint_statistic_processed, hardConstraint_statistic_processed)
 
-    if set_type == 'train':
-        result['Delivery Rate'] = delivery_cnt / 45
-        result['Commonsense Constraint Micro Pass Rate'] = constraint_dis_record['commonsense']['pass'] / 360
-        result['Commonsense Constraint Macro Pass Rate'] = final_commonsense_cnt / 45
-        result['Hard Constraint Micro Pass Rate'] = constraint_dis_record['hard']['pass'] / 105
-        result['Hard Constraint Macro Pass Rate'] = final_hardConstraint_cnt / 45
-        result['Final Pass Rate'] = final_all_cnt / 45
-
-    elif set_type == 'validation':
-        result['Delivery Rate'] = delivery_cnt / 180
-        result['Commonsense Constraint Micro Pass Rate'] = constraint_dis_record['commonsense']['pass'] / 1440
-        result['Commonsense Constraint Macro Pass Rate'] = final_commonsense_cnt / 180
-        result['Hard Constraint Micro Pass Rate'] = constraint_dis_record['hard']['pass'] / 420
-        result['Hard Constraint Macro Pass Rate'] = final_hardConstraint_cnt / 180
-        result['Final Pass Rate'] = final_all_cnt / 180
-
-    elif set_type == 'test':
-        result['Delivery Rate'] = delivery_cnt / 1000
-        result['Commonsense Constraint Micro Pass Rate'] = constraint_dis_record['commonsense']['pass'] / 8000
-        result['Commonsense Constraint Macro Pass Rate'] = final_commonsense_cnt / 1000
-        result['Hard Constraint Micro Pass Rate'] = constraint_dis_record['hard']['pass'] / 2290
-        result['Hard Constraint Macro Pass Rate'] = final_hardConstraint_cnt / 1000
-        result['Final Pass Rate'] = final_all_cnt / 1000
+    result['Delivery Rate'] = _safe_div(delivery_cnt, eval_count)
+    result['Commonsense Constraint Micro Pass Rate'] = _safe_div(
+        constraint_dis_record['commonsense']['pass'],
+        constraint_dis_record['commonsense']['total'],
+    )
+    result['Commonsense Constraint Macro Pass Rate'] = _safe_div(final_commonsense_cnt, eval_count)
+    result['Hard Constraint Micro Pass Rate'] = _safe_div(
+        constraint_dis_record['hard']['pass'],
+        constraint_dis_record['hard']['total'],
+    )
+    result['Hard Constraint Macro Pass Rate'] = _safe_div(final_hardConstraint_cnt, eval_count)
+    result['Final Pass Rate'] = _safe_div(final_all_cnt, eval_count)
     
 
     return result, {"Commonsense Constraint":remap_commonsense_constraint_record, "Hard Constraint":remap_hard_constraint_record}
+
+
+def _safe_div(numerator, denominator):
+    return 0 if denominator == 0 else numerator / denominator
 
 
 def reflect_plan(query_data, tested_plan):
@@ -219,12 +241,9 @@ def reflect_plan(query_data, tested_plan):
     commonsenseConstraint_statistic = {level:{day:[] for day in [3,5,7]} for level in ['easy','medium','hard']} 
     delivery_cnt = 0
     plan_constraint_store = []
-    if type(query_data) == str:
-        query_data = eval(query_data)
+    query_data = normalize_query_data(query_data)
     if type(tested_plan) == str:
         tested_plan = eval(tested_plan)
-    if type(query_data['local_constraint']) == str:
-        query_data['local_constraint'] = eval(query_data['local_constraint'])
 
     if tested_plan['plan']:
         delivery_cnt += 1

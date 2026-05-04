@@ -1,14 +1,17 @@
 import pandas as pd
+import os
 from pandas import DataFrame
 from typing import Optional
+from paths import data_path
 from utils.func import extract_before_parenthesis
 
 
 class Attractions:
-    def __init__(self, path="../database/attractions/attractions.csv"):
-        self.path = path
+    def __init__(self, path=None):
+        self.path = path or data_path("attractions", "attractions.csv")
         self.data = pd.read_csv(self.path).dropna()[['Name','Latitude','Longitude','Address','Phone','Website',"City"]]
-        print("Attractions loaded.")
+        if os.environ.get("TRAVELPLANNER_VERBOSE_TOOLS") == "1":
+            print("Attractions loaded.")
 
     def load_db(self):
         self.data = pd.read_csv(self.path)

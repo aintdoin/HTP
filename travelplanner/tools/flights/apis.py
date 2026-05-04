@@ -1,16 +1,19 @@
 import pandas as pd
+import os
 from pandas import DataFrame
 from typing import Optional
+from paths import data_path
 from utils.func import extract_before_parenthesis
 
 class Flights:
 
-    def __init__(self, path="../database/flights/clean_Flights_2022.csv"):
-        self.path = path
+    def __init__(self, path=None):
+        self.path = path or data_path("flights", "clean_Flights_2022.csv")
         self.data = None
 
         self.data = pd.read_csv(self.path).dropna()[['Flight Number', 'Price', 'DepTime', 'ArrTime', 'ActualElapsedTime','FlightDate','OriginCityName','DestCityName','Distance']]
-        print("Flights API loaded.")
+        if os.environ.get("TRAVELPLANNER_VERBOSE_TOOLS") == "1":
+            print("Flights API loaded.")
 
     def load_db(self):
         self.data = pd.read_csv(self.path).dropna().rename(columns={'Unnamed: 0': 'Flight Number'})

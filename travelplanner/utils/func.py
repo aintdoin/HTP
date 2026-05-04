@@ -1,7 +1,15 @@
 import json
 import re
-import gradio as gr
 import os
+
+try:
+    import gradio as gr
+except Exception:
+    class _FallbackGradio:
+        class Error(Exception):
+            pass
+
+    gr = _FallbackGradio()
 
 def load_line_json_data(filename):
     data = []

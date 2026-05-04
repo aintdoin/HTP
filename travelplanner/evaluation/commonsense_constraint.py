@@ -4,16 +4,18 @@ from tools.accommodations.apis import Accommodations
 from tools.restaurants.apis import Restaurants
 from tools.googleDistanceMatrix.apis import GoogleDistanceMatrix
 from tools.attractions.apis import Attractions
+from paths import data_path
 import math
 import json
 import re   
 import os
 import sys
-from tqdm import tqdm
+try:
+    from tqdm import tqdm
+except Exception:
+    def tqdm(iterable, **_: object):
+        return iterable
 import argparse
-
-sys.path.append(os.path.abspath(os.path.join(os.getcwd(), "..")))
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 flight = Flights()
 accommodation = Accommodations()
@@ -21,7 +23,7 @@ restaurants = Restaurants()
 googleDistanceMatrix = GoogleDistanceMatrix()
 attractions = Attractions()
 
-city_state_set = open('../database/background/citySet_with_states.txt','r').read().split('\n')
+city_state_set = open(data_path("background", "citySet_with_states.txt"),'r').read().split('\n')
 city_state_map = {x:y for x,y in [unit.split('\t') for unit in city_state_set]}
 
 
