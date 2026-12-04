@@ -1,0 +1,12 @@
+.DS_Store
+**/.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+
+travelplanner/outputs/
+travelplanner/evaluation/tmp/
+natural_plan/*_qwen.json
